@@ -66,7 +66,13 @@ Before release, the numerical core was checked as follows:
 
 ## Hosting
 
-To publish it with GitHub Pages, push `index.html` to the repository root and set Pages to deploy from the `main` branch.
+The application is hosted on Vercel with continuous
+deployment through GitHub integration.
+
+(https://csa-lcb-calculator.vercel.app/)
+
+Every update to the main branch automatically triggers
+a new production deployment.
 
 ## License
 
