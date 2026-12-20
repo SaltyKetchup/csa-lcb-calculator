@@ -1,0 +1,886 @@
+<!doctype html>
+<!--
+  Sectional Area Curve & LCB Calculator, version 1.0.0
+  MIT License. See LICENSE in the repository.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="Resamples sectional areas from LPP stations onto LWL stations and optionally redistributes area to hit a target LCB. Runs offline in the browser.">
+<title>Sectional Area Curve &amp; LCB Calculator</title>
+<style>
+:root{
+  --bg:#f5f5f7; --surface:#ffffff; --ink:#1d1d1f; --ink-2:#6e6e73; --ink-3:#86868b;
+  --sep:rgba(60,60,67,.16); --fill:rgba(120,120,128,.12); --fill-2:rgba(120,120,128,.2);
+  --accent:#0071e3; --green:#1f9d4b; --orange:#d9730d; --red:#d70015; --amber:#a05a00;
+  --grid:rgba(60,60,67,.10); --band-f:rgba(0,113,227,.07); --band-a:rgba(217,115,13,.08); --band-p:rgba(120,120,128,.09);
+  --shadow:0 1px 2px rgba(0,0,0,.04);
+  --ease:cubic-bezier(.32,.72,0,1);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#000000; --surface:#1c1c1e; --ink:#f5f5f7; --ink-2:#a1a1a6; --ink-3:#8e8e93;
+    --sep:rgba(84,84,88,.55); --fill:rgba(120,120,128,.24); --fill-2:rgba(120,120,128,.36);
+    --accent:#0a84ff; --green:#30d158; --orange:#ff9f0a; --red:#ff453a; --amber:#ffd60a;
+    --grid:rgba(255,255,255,.09); --band-f:rgba(10,132,255,.12); --band-a:rgba(255,159,10,.12); --band-p:rgba(255,255,255,.06);
+    --shadow:none;
+  }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,Roboto,sans-serif;letter-spacing:-.011em;-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;letter-spacing:inherit;color:inherit}
+.num,.v,td,input[type=number],.ca,.cs{font-variant-numeric:tabular-nums}
+
+/* toolbar */
+.bar{position:sticky;top:0;z-index:30;background:color-mix(in srgb,var(--bg) 78%,transparent);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-bottom:.5px solid var(--sep)}
+.bar-in{max-width:1280px;margin:0 auto;padding:12px 20px;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.bar h1{font-size:17px;font-weight:600;letter-spacing:-.022em;margin:0}
+.bar p{margin:0;color:var(--ink-2);font-size:13px}
+
+/* layout */
+.layout{max-width:1280px;margin:0 auto;padding:24px 20px 8px;display:grid;grid-template-columns:minmax(330px,400px) minmax(0,1fr);gap:28px;align-items:start}
+.stage{position:sticky;top:64px;max-height:calc(100vh - 76px);overflow-y:auto;scrollbar-width:thin;padding-bottom:2px}
+@media (max-width:980px){.layout{grid-template-columns:1fr;gap:20px}.stage{order:-1}.stage{position:static;max-height:none;overflow:visible}}
+@media (max-height:720px){.stage{position:static;max-height:none;overflow:visible}}
+.below{max-width:1280px;margin:0 auto;padding:12px 20px 56px}
+
+/* grouped list */
+.sec{margin:0 0 26px}
+.sec-h{font-size:12px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-2);margin:0 0 7px 16px}
+.list{background:var(--surface);border-radius:12px;box-shadow:var(--shadow);overflow:hidden}
+.li{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:6px 16px;border-top:.5px solid var(--sep)}
+.li:first-child{border-top:0}
+.li>label,.li>.lbl{flex:1;min-width:0;color:var(--ink)}
+.li small{display:block;color:var(--ink-2);font-size:12px;line-height:1.3}
+.li.col{flex-direction:column;align-items:stretch;gap:8px;padding-top:10px;padding-bottom:10px}
+.foot{font-size:12px;color:var(--ink-2);margin:7px 16px 0;line-height:1.4}
+.li input[type=number],.li input[type=text]{width:96px;text-align:right;border:0;background:transparent;border-radius:8px;padding:6px 8px;margin-right:-8px;outline:none;transition:background .15s}
+.li input[type=number]::-webkit-inner-spin-button,.li input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.li input[type=number]{-moz-appearance:textfield}
+@media (hover:hover){.li input:hover{background:var(--fill)}}
+input:focus-visible,button:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 45%,transparent);outline-offset:1px}
+.li input:focus{background:var(--fill)}
+.unit{color:var(--ink-3);font-size:13px;min-width:22px;text-align:left}
+
+/* segmented */
+.seg{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--fill);border-radius:9px;padding:2px;--n:2;--i:0}
+.seg-thumb{position:absolute;top:2px;bottom:2px;left:2px;width:calc((100% - 4px)/var(--n));background:var(--surface);border-radius:7px;box-shadow:0 1px 3px rgba(0,0,0,.14),0 0 0 .5px rgba(0,0,0,.04);transform:translateX(calc(var(--i)*100%));transition:transform .35s var(--ease)}
+@media (prefers-color-scheme: dark){.seg-thumb{background:#636366;box-shadow:0 1px 3px rgba(0,0,0,.4)}}
+.seg button{position:relative;z-index:1;border:0;background:none;min-height:30px;padding:4px 8px;font-size:13px;font-weight:500;color:var(--ink);border-radius:7px;cursor:pointer;white-space:nowrap}
+.seg button[aria-checked=true]{font-weight:600}
+.seg.sm{display:inline-grid}
+.segcap{font-size:12px;color:var(--ink-2);line-height:1.35;margin-top:-2px}
+
+/* switch */
+input.sw{-webkit-appearance:none;appearance:none;flex:none;width:51px;height:31px;border-radius:16px;background:var(--fill-2);position:relative;cursor:pointer;margin:0;transition:background .25s}
+input.sw::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.25);transition:transform .35s var(--ease)}
+input.sw:checked{background:var(--green)}
+input.sw:checked::after{transform:translateX(20px)}
+input.sw.sm{width:42px;height:26px}
+input.sw.sm::after{width:22px;height:22px}
+input.sw.sm:checked::after{transform:translateX(16px)}
+
+/* buttons */
+.btn{min-height:34px;padding:0 14px;border-radius:9px;border:0;background:var(--fill);color:var(--accent);font-weight:500;font-size:14px;cursor:pointer;transition:transform .12s var(--ease),background .15s,opacity .15s}
+.btn:active{transform:scale(.97)}
+.btn.pri{background:var(--accent);color:#fff}
+.btn:disabled{opacity:.4;cursor:default;transform:none}
+@media (hover:hover){.btn:not(:disabled):hover{background:var(--fill-2)}.btn.pri:not(:disabled):hover{background:color-mix(in srgb,var(--accent) 88%,#000)}}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap}
+
+/* data table (input) */
+.ptswrap{max-height:300px;overflow:auto;border-top:.5px solid var(--sep)}
+#ptsTbl{width:100%;border-collapse:collapse}
+#ptsTbl th{position:sticky;top:0;background:var(--surface);z-index:1;font-size:11.5px;font-weight:500;color:var(--ink-2);text-align:right;padding:6px 8px;border-bottom:.5px solid var(--sep)}
+#ptsTbl th:nth-child(2){text-align:left}
+#ptsTbl td{padding:0 4px;border-bottom:.5px solid var(--sep);height:36px}
+#ptsTbl tr:last-child td{border-bottom:0}
+#ptsTbl td.n{width:34px;text-align:center;color:var(--ink-3);font-size:12px}
+#ptsTbl td.act{width:36px;text-align:center}
+#ptsTbl input{width:100%;border:0;background:transparent;border-radius:7px;padding:6px 8px;outline:none}
+#ptsTbl .ca{text-align:right}
+#ptsTbl input:focus{background:var(--fill)}
+@media (hover:hover){#ptsTbl input:not([readonly]):hover{background:var(--fill)}}
+#ptsTbl input.fix{color:var(--ink-2);font-weight:600;cursor:default}
+#ptsTbl tr.badrow td{background:color-mix(in srgb,var(--red) 8%,transparent)}
+#ptsTbl .del{border:0;background:none;color:var(--red);padding:4px;border-radius:50%;cursor:pointer;line-height:0;opacity:.75}
+#ptsTbl .del:hover{opacity:1}
+#ptsTbl .ico{color:var(--ink-3);vertical-align:middle}
+.tools{display:flex;gap:6px;padding:8px 10px;border-top:.5px solid var(--sep)}
+.tools .btn{min-height:30px;padding:0 10px;font-size:13px}
+
+/* collapse */
+.collapse{display:grid;grid-template-rows:1fr;transition:grid-template-rows .4s var(--ease),opacity .3s}
+.collapse.disabled{grid-template-rows:0fr;opacity:0;visibility:hidden;transition:grid-template-rows .4s var(--ease),opacity .2s,visibility 0s .4s}
+.collapse-in{overflow:hidden;min-height:0}
+
+/* zones */
+.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.trio div{display:flex;flex-direction:column;gap:2px}
+.li .trio input[type=number]{width:100%;text-align:center;border:0;background:var(--fill);border-radius:8px;padding:8px 4px;outline:none;margin:0}
+.li .trio input[type=number]:focus{outline:2px solid var(--accent);outline-offset:0;background:var(--fill)}
+.trio span{font-size:11px;color:var(--ink-2);text-align:center}
+.zlabel{display:flex;align-items:center;gap:7px;font-weight:500}
+.dot{width:9px;height:9px;border-radius:50%;flex:none}
+.zonebar{position:relative;height:10px;border-radius:5px;background:var(--fill);overflow:hidden}
+.zonebar i{position:absolute;top:0;bottom:0;border-radius:3px;transition:left .3s var(--ease),width .3s var(--ease),opacity .2s}
+.zonebar .za{background:var(--orange);opacity:.75}.zonebar .zf{background:var(--accent);opacity:.75}.zonebar .zp{background:var(--ink-3);opacity:.35}
+.zscale{display:flex;justify-content:space-between;font-size:11px;color:var(--ink-3);margin-top:3px}
+
+/* stage */
+.hero{display:grid;grid-template-columns:1fr 1fr;gap:0;background:var(--surface);border-radius:14px;box-shadow:var(--shadow);overflow:hidden}
+.hi{padding:16px 18px 14px}
+.hi+.hi{border-left:.5px solid var(--sep)}
+.hi .k{font-size:12px;color:var(--ink-2);font-weight:500}
+.hi .v{font-size:34px;line-height:1.1;font-weight:600;letter-spacing:-.03em;margin:3px 0 4px;font-variant-numeric:tabular-nums lining-nums;white-space:nowrap}
+.hi .v small{font-size:15px;font-weight:500;color:var(--ink-2);letter-spacing:-.01em;margin-left:4px}
+.hi .s{font-size:12px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:0;margin:12px 0 0;font-size:12px}
+.facts>div{padding:0 14px}
+.facts>div+div{border-left:.5px solid var(--sep)}
+.facts dt{color:var(--ink-2)}.facts dd{white-space:nowrap;margin:0;font-weight:600;font-variant-numeric:tabular-nums;font-size:14px}
+
+#msgs{margin:12px 4px 0;display:grid;gap:5px}
+.msg{position:relative;padding-left:16px;font-size:13px;color:var(--ink-2);line-height:1.4}
+.msg::before{content:"";position:absolute;left:0;top:.5em;width:8px;height:8px;border-radius:50%;background:var(--ink-3)}
+.msg.ok::before{background:var(--green)}.msg.warn::before{background:var(--orange)}.msg.err::before{background:var(--red)}
+.msg.warn{color:var(--amber)}.msg.err{color:var(--red)}
+.msg.ok{color:var(--ink-2)}
+.plot{position:relative;background:var(--surface);border-radius:14px;box-shadow:var(--shadow);padding:12px 12px 8px;margin-top:14px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--ink-2);padding:0 4px 6px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{display:inline-block;width:16px;height:0;border-top:2px solid var(--accent)}
+.legend i.d{border-top:1.5px dashed var(--ink-3)}
+.legend i.p{width:7px;height:7px;border:1.5px solid var(--ink-2);border-radius:50%}
+.cw{position:relative;width:100%;touch-action:pan-y}
+.cw1{height:clamp(210px,33vh,330px)}
+.cw2{height:clamp(84px,12vh,116px);margin-top:2px}
+.cw canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.xcap{text-align:center;font-size:11px;color:var(--ink-3);padding-top:2px}
+.tip{position:absolute;z-index:5;top:10px;pointer-events:none;min-width:168px;padding:8px 11px;border-radius:10px;font-size:12px;line-height:1.5;background:color-mix(in srgb,var(--surface) 82%,transparent);-webkit-backdrop-filter:blur(18px) saturate(180%);backdrop-filter:blur(18px) saturate(180%);border:.5px solid var(--sep);box-shadow:0 8px 24px rgba(0,0,0,.14);opacity:0;transition:opacity .12s}
+.tip.on{opacity:1}
+.tip b{font-weight:600}.tip .row{display:flex;justify-content:space-between;gap:14px}.tip .row span:first-child{color:var(--ink-2)}
+
+/* result table */
+.res-h{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 10px 2px}
+.res-h h2{margin:0;font-size:20px;font-weight:600;letter-spacing:-.022em}
+.tblwrap{background:var(--surface);border-radius:14px;box-shadow:var(--shadow);max-height:520px;overflow:auto}
+#tbl{width:100%;border-collapse:collapse;font-size:13px}
+#tbl th{position:sticky;top:0;background:color-mix(in srgb,var(--surface) 88%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);text-align:right;font-weight:500;font-size:12px;color:var(--ink-2);padding:9px 14px;border-bottom:.5px solid var(--sep);white-space:nowrap;z-index:1}
+#tbl td{text-align:right;padding:6px 14px;border-bottom:.5px solid var(--sep);white-space:nowrap}
+#tbl th:first-child,#tbl td:first-child{text-align:center;color:var(--ink-2)}
+#tbl tr:last-child td{border-bottom:0}
+#tbl tr.zf td:first-child{box-shadow:inset 3px 0 var(--accent)}
+#tbl tr.za td:first-child{box-shadow:inset 3px 0 var(--orange)}
+#tbl tr.hov td{background:var(--fill)}
+#tbl td.pos{color:var(--green)}#tbl td.neg{color:var(--orange)}
+.dec{display:flex;align-items:center;gap:8px;color:var(--ink-2);font-size:13px}
+details{margin-top:18px}summary{cursor:pointer;color:var(--ink-2);font-size:13px}
+details p{font-size:13px;color:var(--ink-2);margin:8px 0 0;max-width:80ch}
+.toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,12px);padding:9px 16px;border-radius:20px;font-size:13px;font-weight:500;color:#fff;background:rgba(40,40,42,.92);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);opacity:0;pointer-events:none;transition:opacity .2s,transform .35s var(--ease);z-index:50}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+[hidden]{display:none!important}
+@media (hover:none) and (pointer:coarse){.li{min-height:48px}.seg button{min-height:36px}.btn{min-height:44px}}
+@media (prefers-reduced-motion: reduce){*{transition-duration:.01ms!important;animation-duration:.01ms!important}}
+@media (prefers-reduced-transparency: reduce){.bar,.tip,#tbl th,.toast{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--surface)}}
+@media (prefers-contrast: more){:root{--sep:rgba(60,60,67,.5)}}
+</style>
+</head>
+<body>
+<header class="bar"><div class="bar-in"><h1>Sectional Area &amp; LCB Calculator</h1><p>Resamples AP to FP sectional areas onto LWL stations, with optional redistribution to a target LCB</p></div></header>
+
+<div class="wrap">
+<main class="layout">
+  <div class="inspector">
+
+    <section class="sec">
+      <h2 class="sec-h">Vessel</h2>
+      <div class="list">
+        <div class="li"><label for="lpp">LPP</label><input id="lpp" type="number" step="any" value="141.34"><span class="unit">m</span></div>
+        <div class="li"><label for="lwl">LWL (transom to FP)</label><input id="lwl" type="number" step="any" value="145.58"><span class="unit">m</span></div>
+        <div class="li"><label for="nst">LWL strips</label><input id="nst" type="number" step="1" min="4" max="200" value="40"><span class="unit"></span></div>
+        <div class="li"><label for="ndiv">LPP divisions</label><input id="ndiv" type="number" step="1" min="1" value="10"><span class="unit"></span></div>
+        <div class="li"><label for="rho">Water density</label><input id="rho" type="number" step="any" value="1.025"><span class="unit">t/m&sup3;</span></div>
+        <div class="li col"><span class="lbl">Midship reference for LCB</span>
+          <div class="seg" data-for="ref"></div>
+          <select id="ref" hidden><option value="lwl" data-short="LWL/2">LWL/2 from the transom</option><option value="lpp" data-short="LPP/2">LPP/2 from AP</option></select></div>
+      </div>
+      <p class="foot" id="geoinfo"></p>
+    </section>
+
+    <section class="sec">
+      <h2 class="sec-h">Body plan data, AP to FP</h2>
+      <div class="list">
+        <div class="li col"><span class="lbl">Interpolation</span>
+          <div class="seg" data-for="meth"></div>
+          <select id="meth" hidden>
+            <option value="pchip" data-short="PCHIP">PCHIP: no overshoot, parallel midbody stays flat</option>
+            <option value="natural" data-short="Natural">Natural cubic spline (legacy)</option>
+            <option value="linear" data-short="Linear">Linear</option></select></div>
+        <div class="li"><label for="atr">Area at transom</label><input id="atr" type="number" step="any" value="0"><span class="unit">m&sup2;</span></div>
+        <div class="ptswrap"><table id="ptsTbl"><thead><tr><th style="width:34px">#</th><th>LPP station</th><th>Area (m&sup2;)</th><th></th></tr></thead><tbody></tbody></table></div>
+        <div class="tools">
+          <button class="btn" id="addrow" type="button">Add row</button>
+          <button class="btn" id="sortrows" type="button">Sort</button>
+          <button class="btn" id="resetrows" type="button">Example</button>
+        </div>
+      </div>
+      <p class="foot" id="ptsinfo"></p>
+      <p class="foot">AP and FP are fixed at the ends. Intermediate stations are plain numbers and need not be evenly spaced. Paste two columns from a spreadsheet to replace the intermediate rows.</p>
+    </section>
+
+    <section class="sec" id="redcard">
+      <h2 class="sec-h">Area redistribution</h2>
+      <div class="list">
+        <div class="li"><label for="redon">Adjust LCB by redistribution<small>Off: final area equals the resampled area</small></label><input id="redon" class="sw" type="checkbox" role="switch"></div>
+        <div id="redbody" class="collapse disabled"><div class="collapse-in">
+          <div class="li col"><div class="seg" data-for="rmode"></div>
+            <select id="rmode" hidden><option value="target" data-short="Target LCB">Target LCB, solve for amplitude</option><option value="manual" data-short="Manual amplitude">Manual amplitude, read resulting LCB</option></select></div>
+          <div class="li" id="gtarget"><label for="tlcb">Target LCB<small>from midship, positive toward FP</small></label><input id="tlcb" type="number" step="0.01" value="1.00"><span class="unit">m</span></div>
+          <div class="li" id="gman" style="display:none"><label for="amp">Forward peak amplitude</label><input id="amp" type="number" step="0.1" value="4"><span class="unit">m&sup2;</span></div>
+          <div class="li col"><div class="seg" data-for="rcons"></div>
+            <select id="rcons" hidden><option value="keep" data-short="Fixed volume">Displacement held constant (forward +, aft -)</option><option value="free" data-short="Forward only">Displacement changes (forward bump only)</option></select></div>
+          <div class="li col"><span class="zlabel"><i class="dot" style="background:var(--accent)"></i>Forward zone</span>
+            <div class="trio"><div><input id="fa" type="number" step="0.5" value="24" aria-label="Forward zone, start station"><span>start</span></div><div><input id="fb" type="number" step="0.5" value="40" aria-label="Forward zone, end station"><span>end</span></div><div><input id="fp" type="number" step="0.05" min="0.1" max="0.9" value="0.5" aria-label="Forward zone, peak position"><span>peak 0 to 1</span></div></div></div>
+          <div class="li col" id="aftrow"><span class="zlabel"><i class="dot" style="background:var(--orange)"></i>Aft zone</span>
+            <div class="trio"><div><input id="aa" type="number" step="0.5" value="1" aria-label="Aft zone, start station"><span>start</span></div><div><input id="ab" type="number" step="0.5" value="17" aria-label="Aft zone, end station"><span>end</span></div><div><input id="ap" type="number" step="0.05" min="0.1" max="0.9" value="0.5" aria-label="Aft zone, peak position"><span>peak 0 to 1</span></div></div></div>
+          <div class="li col"><div><div class="zonebar" id="zonebar" aria-hidden="true"><i class="za"></i><i class="zp"></i><i class="zf"></i></div><div class="zscale"><span>0 transom</span><span id="zmid">parallel midbody</span><span id="zend">FP</span></div></div></div>
+          <div class="li"><label for="lim">Max &Delta;A limit<small>% of local area (floor: 10% of max area)</small></label><input id="lim" type="number" step="0.5" value="15"><span class="unit">%</span></div>
+          <div class="li"><label for="limauto">Set limit automatically<small>filled in by Optimize</small></label><input id="limauto" class="sw sm" type="checkbox" role="switch" checked></div>
+          <div class="li col"><span class="lbl">Optimization criterion</span>
+            <div class="seg" data-for="ocrit"></div>
+            <select id="ocrit" hidden><option value="change" data-short="Min. change">Smallest change in shape</option><option value="bal" data-short="Balanced">Balanced (small and smooth)</option><option value="smooth" data-short="Smoothest">Smoothest curve</option></select>
+            <div class="btnrow"><button class="btn pri" id="optbtn" type="button">Optimize</button><button class="btn" id="optundo" type="button" disabled>Undo</button></div></div>
+        </div></div>
+      </div>
+      <p class="foot">The optimizer searches for zone limits and peak positions that put LCB on target, leave the parallel midbody untouched and keep the curve monotonic. The result can still be edited by hand.</p>
+    </section>
+
+  </div>
+
+  <aside class="stage" aria-label="Results">
+    <div class="hero" id="metrics"></div>
+    <dl class="facts" id="facts"></dl>
+    <div id="msgs" aria-live="polite"></div>
+    <div class="plot" id="plot">
+      <div class="legend"><span><i class="d"></i>Original</span><span><i></i>Final</span><span><i class="p"></i>Body plan points</span></div>
+      <div class="cw cw1"><canvas id="c1" aria-label="Sectional area by station"></canvas></div>
+      <div class="cw cw2"><canvas id="c2" aria-label="Area change by station"></canvas></div>
+      <div class="xcap" id="xcap">LWL station, 0 = transom, 40 = FP &middot; lower panel: &Delta;A (m&sup2;)</div>
+      <div class="tip" id="tip"></div>
+    </div>
+  </aside>
+</main>
+
+<section class="below">
+  <div class="res-h">
+    <h2>Results by station</h2>
+    <div class="btnrow">
+      <button class="btn pri" id="bfinal" type="button">Copy final A</button>
+      <button class="btn" id="bbase" type="button">Copy original A</button>
+      <button class="btn" id="bfull" type="button">Copy table</button>
+      <button class="btn" id="bcsv" type="button">Download CSV</button>
+      <span class="dec">Decimal<span class="seg sm" data-for="dec" style="min-width:96px"></span></span>
+      <select id="dec" hidden><option value="." data-short="point">point (.)</option><option value="," data-short="comma">comma (,)</option></select>
+    </div>
+  </div>
+  <div class="tblwrap"><table id="tbl"><thead><tr>
+    <th>St</th><th>x transom (m)</th><th>x midship (m)</th><th>A original (m&sup2;)</th><th>&Delta;A (m&sup2;)</th><th>A final (m&sup2;)</th><th>&Delta;%</th>
+  </tr></thead><tbody></tbody></table></div>
+  <p class="foot" style="margin-left:2px">The final A column pastes straight into one spreadsheet column, one row per station. If your spreadsheet uses a decimal comma, select &ldquo;comma&rdquo; before copying.</p>
+  <details><summary>Method</summary>
+    <p>LWL station i lies at x<sub>i</sub> = i&middot;h from the transom, with h = LWL/N. LPP station s lies at x = (LWL &minus; LPP) + s&middot;LPP/divisions. Strip area is q<sub>k</sub> = (A<sub>k&minus;1</sub> + A<sub>k</sub>)/2 and strip arm is (k &minus; 0.5)h minus the midship reference. Displacement = &Sigma;q&middot;h&middot;&rho; and LCB = &Sigma;(q&middot;arm)/&Sigma;q. Volume and moment are linear in A, so the amplitude for a target LCB is solved in closed form, without iteration.</p>
+  </details>
+  <p class="foot" style="margin:28px 2px 0">Version 1.0.0 &middot; MIT License</p>
+</section>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(function(){
+"use strict";
+const $ = id => document.getElementById(id);
+
+/* ---------- interpolation ---------- */
+function pchipSlopes(x,y){
+  const n=x.length,h=[],del=[],d=new Array(n);
+  for(let i=0;i<n-1;i++){h[i]=x[i+1]-x[i];del[i]=(y[i+1]-y[i])/h[i];}
+  if(n===2){d[0]=d[1]=del[0];return d;}
+  for(let k=1;k<n-1;k++){
+    if(del[k-1]*del[k]<=0) d[k]=0;
+    else{const w1=2*h[k]+h[k-1],w2=h[k]+2*h[k-1];d[k]=(w1+w2)/(w1/del[k-1]+w2/del[k]);}
+  }
+  const edge=(h0,h1,d0,d1)=>{
+    let v=((2*h0+h1)*d0-h0*d1)/(h0+h1);
+    if(Math.sign(v)!==Math.sign(d0)) v=0;
+    else if(Math.sign(d0)!==Math.sign(d1)&&Math.abs(v)>3*Math.abs(d0)) v=3*d0;
+    return v;
+  };
+  d[0]=edge(h[0],h[1],del[0],del[1]);
+  d[n-1]=edge(h[n-2],h[n-3],del[n-2],del[n-3]);
+  return d;
+}
+function naturalM(x,y){
+  const n=x.length,M=new Array(n).fill(0);
+  if(n<3) return M;
+  const a=[],b=[],c=[],r=[];
+  for(let i=1;i<n-1;i++){
+    const h0=x[i]-x[i-1],h1=x[i+1]-x[i];
+    a[i]=h0;b[i]=2*(h0+h1);c[i]=h1;
+    r[i]=6*((y[i+1]-y[i])/h1-(y[i]-y[i-1])/h0);
+  }
+  for(let i=2;i<n-1;i++){const w=a[i]/b[i-1];b[i]-=w*c[i-1];r[i]-=w*r[i-1];}
+  M[n-2]=r[n-2]/b[n-2];
+  for(let i=n-3;i>=1;i--) M[i]=(r[i]-c[i]*M[i+1])/b[i];
+  return M;
+}
+function makeInterp(method,x,y){
+  const n=x.length;
+  const seg=v=>{let lo=0,hi=n-2;while(lo<hi){const m=(lo+hi+1)>>1;if(x[m]<=v)lo=m;else hi=m-1;}return lo;};
+  if(method==="linear") return v=>{const i=seg(v),t=(v-x[i])/(x[i+1]-x[i]);return y[i]+t*(y[i+1]-y[i]);};
+  if(method==="natural"){
+    const M=naturalM(x,y);
+    return v=>{const i=seg(v),h=x[i+1]-x[i],A=(x[i+1]-v)/h,B=(v-x[i])/h;
+      return A*y[i]+B*y[i+1]+((A*A*A-A)*M[i]+(B*B*B-B)*M[i+1])*h*h/6;};
+  }
+  const d=pchipSlopes(x,y);
+  return v=>{const i=seg(v),h=x[i+1]-x[i],t=(v-x[i])/h,t2=t*t,t3=t2*t;
+    return (2*t3-3*t2+1)*y[i]+(t3-2*t2+t)*h*d[i]+(-2*t3+3*t2)*y[i+1]+(t3-t2)*h*d[i+1];};
+}
+
+/* ---------- parsing ---------- */
+function parsePoints(text,ndiv){
+  const pts=[],bad=[];
+  text.split(/\r?\n/).forEach((line,ln)=>{
+    const s=line.trim(); if(!s) return;
+    const tok=s.split(/[\s;:=]+/).filter(Boolean).map(t=>t.replace(/,(\d)/g,".$1"));
+    if(tok.length<2){bad.push(ln+1);return;}
+    const lab=tok[0].toUpperCase(),val=parseFloat(tok[tok.length-1]);
+    let st=NaN;
+    if(lab==="AP") st=0; else if(lab==="FP") st=ndiv;
+    else{const m=lab.match(/^(?:STATION|STA|ST|S)?\s*([0-9]*\.?[0-9]+)$/);if(m) st=parseFloat(m[1]);}
+    if(!isFinite(st)||!isFinite(val)){bad.push(ln+1);return;}
+    pts.push({st,a:val});
+  });
+  pts.sort((p,q)=>p.st-q.st);
+  return {pts,bad};
+}
+
+/* ---------- core calculation ---------- */
+function geometry(P){
+  const h=P.lwl/P.n, off=P.lwl-P.lpp;
+  const ref=P.ref==="lpp"?off+P.lpp/2:P.lwl/2;
+  return {h,off,ref};
+}
+function convert(P){
+  const g=geometry(P);
+  const {pts,bad}=parsePoints(P.text,P.ndiv);
+  const kx=[0],ka=[P.atr];
+  pts.forEach(p=>{kx.push(g.off+p.st*P.lpp/P.ndiv);ka.push(p.a);});
+  const issues=[];
+  for(let i=1;i<kx.length;i++) if(kx[i]-kx[i-1]<1e-9) issues.push("Duplicate station, or a station coincides with the transom.");
+  if(kx.length<3) issues.push("At least 2 body plan points plus the transom are required.");
+  if(issues.length||bad.length) return {err:issues.concat(bad.length?["Unreadable rows: "+bad.join(", ")]:[]),g,kx,ka};
+  const f=makeInterp(P.meth,kx,ka);
+  const x=[],A=[];
+  for(let i=0;i<=P.n;i++){const xi=i*g.h;x.push(xi);A.push(i===0?P.atr:(i===P.n&&Math.abs(xi-kx[kx.length-1])<1e-6?ka[ka.length-1]:f(xi)));}
+  return {g,kx,ka,x,A,pts,bad};
+}
+function weights(P,g){
+  const n=P.n,s=[],m=[];
+  const arm=k=>(k-0.5)*g.h-g.ref; // strips k = 1..n
+  for(let i=0;i<=n;i++){
+    let si=0,mi=0;
+    if(i>=1){si+=0.5;mi+=0.5*arm(i);}
+    if(i<=n-1){si+=0.5;mi+=0.5*arm(i+1);}
+    s.push(si);m.push(mi);
+  }
+  return {s,m};
+}
+function metrics(A,w,P,g){
+  let S=0,M=0;
+  for(let i=0;i<A.length;i++){S+=w.s[i]*A[i];M+=w.m[i]*A[i];}
+  return {S,M,lcb:M/S,disp:S*g.h*P.rho};
+}
+function shape(x,g,a,b,peak,n){
+  // sin^2 bump with the peak moved via u^p, normalized to a peak of 1
+  const out=new Array(n+1).fill(0);
+  if(!(b>a)) return out;
+  const p=Math.log(0.5)/Math.log(Math.min(0.95,Math.max(0.05,peak)));
+  let mx=0;
+  for(let i=1;i<n;i++){
+    const u=(i-a)/(b-a);
+    if(u>0&&u<1){const v=Math.pow(Math.sin(Math.PI*Math.pow(u,p)),2);out[i]=v;if(v>mx)mx=v;}
+  }
+  if(mx>0) for(let i=0;i<=n;i++) out[i]/=mx;
+  return out;
+}
+function redistribute(base,w,P,g,R){
+  const n=P.n,F=shape(null,g,R.fa,R.fb,R.fp,n),G=shape(null,g,R.aa,R.ab,R.ap,n);
+  const dot=(v,u)=>{let t=0;for(let i=0;i<=n;i++)t+=v[i]*u[i];return t;};
+  const m0=metrics(base,w,P,g);
+  const SF=dot(w.s,F),MF=dot(w.m,F),SG=dot(w.s,G),MG=dot(w.m,G);
+  const keep=R.cons==="keep";
+  let alpha=0,warn=[],ok=true;
+  if(keep){
+    const k=SG>1e-12?SF/SG:NaN, den=MF-k*MG;
+    if(!isFinite(den)||Math.abs(den)<1e-9){ok=false;warn.push("Aft zone is invalid or coincides with the forward zone.");}
+    else if(R.mode==="target") alpha=(R.tlcb*m0.S-m0.M)/den; else alpha=R.amp;
+    var beta=isFinite(k)?alpha*k:0;
+  }else{
+    var beta=0;
+    if(R.mode==="target"){const den=MF-R.tlcb*SF; if(Math.abs(den)<1e-9){ok=false;warn.push("The target cannot be reached with this forward zone.");} else alpha=(R.tlcb*m0.S-m0.M)/den;}
+    else alpha=R.amp;
+  }
+  const dA=new Array(n+1).fill(0);
+  if(ok) for(let i=0;i<=n;i++) dA[i]=alpha*F[i]-beta*G[i];
+  return {dA,alpha,beta,F,G,ok,warn};
+}
+
+/* ---------- UI ---------- */
+let state=null;let optNote="";let prevRed=null;
+function read(){
+  const v=id=>parseFloat($(id).value);
+  return {
+    lpp:v("lpp"),lwl:v("lwl"),n:Math.round(v("nst")),ndiv:Math.round(v("ndiv")),rho:v("rho"),ref:$("ref").value,
+    text:tableText(),atr:v("atr")||0,meth:$("meth").value,
+    red:{on:$("redon").checked,mode:$("rmode").value,cons:$("rcons").value,tlcb:v("tlcb"),amp:v("amp"),lim:v("lim"),
+      fa:v("fa"),fb:v("fb"),fp:v("fp"),aa:v("aa"),ab:v("ab"),ap:v("ap")}
+  };
+}
+function fmt(x,d){return isFinite(x)?x.toFixed(d):"–";}
+function sgn(x,d){return (x>0?"+":"")+fmt(x,d);}
+
+function clearOut(){$("metrics").innerHTML="";$("facts").innerHTML="";$("tbl").tBodies[0].innerHTML="";}
+function run(){
+  const P=read(),msgs=[];
+  const set=(cls,t)=>msgs.push('<div class="msg '+cls+'">'+t+'</div>');
+  if(![P.lpp,P.lwl,P.n,P.ndiv,P.rho].every(isFinite)||P.lwl<P.lpp||P.n<4){
+    $("msgs").innerHTML='<div class="msg err">Invalid vessel parameters (LWL must be ≥ LPP, strips ≥ 4).</div>';state=null;clearOut();return;}
+  const g=geometry(P);
+  $("geoinfo").textContent="h = "+fmt(g.h,4)+" m/strip · AP is "+fmt(g.off,3)+" m from the transom · midship reference = "+fmt(g.ref,3)+" m from the transom";
+  $("xcap").textContent="LWL station, 0 = transom, "+P.n+" = FP · lower panel: ΔA (m²)";
+  if(tmsgs.length){
+    $("msgs").innerHTML=tmsgs.map(e=>'<div class="msg err">'+e+'</div>').join("");
+    clearOut();$("ptsinfo").textContent="";state=null;return;}
+  const cv=convert(P);
+  if(cv.err){
+    $("msgs").innerHTML=cv.err.map(e=>'<div class="msg err">'+e+'</div>').join("");
+    clearOut();state=null;return;}
+  $("ptsinfo").textContent=(cv.kx.length-1)+" body plan points + transom read. Last point at x = "+fmt(cv.kx[cv.kx.length-1],3)+" m"+(Math.abs(cv.kx[cv.kx.length-1]-P.lwl)>1e-6?" (≠ LWL, check the FP station)":" (= LWL)")+".";
+  const w=weights(P,g),base=cv.A,m0=metrics(base,w,P,g);
+  let dA=new Array(P.n+1).fill(0),rr=null;
+  if(P.red.on){
+    rr=redistribute(base,w,P,g,P.red);
+    dA=rr.dA; rr.warn.forEach(t=>set("err",t));
+  }
+  const fin=base.map((a,i)=>a+dA[i]),m1=metrics(fin,w,P,g);
+
+  // checks
+  const maxBase=Math.max.apply(null,base);
+  let maxPct=0,maxAbs=0;
+  for(let i=0;i<=P.n;i++){if(Math.abs(dA[i])>maxAbs)maxAbs=Math.abs(dA[i]);{const p=Math.abs(dA[i])/Math.max(base[i],0.1*maxBase)*100;if(p>maxPct)maxPct=p;}}
+  if(P.red.on&&rr&&rr.ok){
+    if(P.red.mode==="target"){
+      if(Math.abs(m1.lcb-P.red.tlcb)<1e-6) set("ok","Target LCB reached: "+fmt(m1.lcb,4)+" m from midship.");
+    }
+    if(P.red.lim>0&&maxPct>P.red.lim+1e-9) set("warn","Max ΔA "+fmt(maxPct,2)+"% exceeds the "+fmt(P.red.lim,1)+"% limit. Widen or shift the zones, or reduce the LCB shift.");
+    if(Math.min.apply(null,fin)<-1e-9) set("err","Final result contains negative area.");
+    if(Math.max.apply(null,fin)>maxBase*1.005) set("warn","Final max area ("+fmt(Math.max.apply(null,fin),3)+") exceeds original max area ("+fmt(maxBase,3)+"): a zone reaches the parallel midbody.");
+    if(P.red.cons==="keep"&&P.red.ab>P.red.fa) set("warn","Aft and forward zones overlap or touch (aft end ≥ forward start).");
+    const im=fin.indexOf(Math.max.apply(null,fin));
+    let bad=0;for(let i=im;i<P.n;i++) if(fin[i+1]>fin[i]+1e-9){bad=1;break;}
+    if(bad) set("warn","Area curve forward of its peak is not monotonically decreasing (hump).");
+    bad=0;for(let i=0;i<im;i++) if(fin[i+1]<fin[i]-1e-9){bad=1;break;}
+    if(bad) set("warn","Area curve aft of its peak is not monotonically increasing.");
+    if(!msgs.length) set("ok","No warnings.");
+  }
+  if(!P.red.on) set("ok","Redistribution off: final A = resampled A.");
+  if(P.meth==="natural"){
+    const pmb=[];for(let i=0;i<=P.n;i++) if(base[i]>maxBase-1e-9) pmb.push(i);
+    const ptsMax=Math.max.apply(null,cv.ka);
+    if(maxBase>ptsMax+1e-6) set("warn","Natural spline overshoot: max area "+fmt(maxBase,4)+" exceeds max data value "+fmt(ptsMax,4)+". Use PCHIP to keep the parallel midbody flat.");
+  }
+
+  const dd=m1.disp-m0.disp,mn=t=>t.replace('-','\u2212');
+  $("metrics").innerHTML=
+    '<div class="hi"><div class="k">Final LCB, from midship</div><div class="v">'+mn(fmt(m1.lcb,3))+'<small>m</small></div><div class="s">original '+mn(fmt(m0.lcb,3))+' m'+(P.red.on&&P.red.mode==="target"?' · target '+fmt(P.red.tlcb,3)+' m':'')+'</div></div>'+
+    '<div class="hi"><div class="k">Final displacement</div><div class="v">'+fmt(m1.disp,1)+'<small>t</small></div><div class="s">'+(Math.abs(dd)<0.005?'unchanged':sgn(dd,2)+' t ('+sgn((m1.disp/m0.disp-1)*100,3)+'%)')+' · ρ '+P.rho+'</div></div>';
+  const fact=(k,v)=>'<div><dt>'+k+'</dt><dd>'+v+'</dd></div>';
+  $("facts").innerHTML=
+    fact("Forward amplitude",rr&&rr.ok?sgn(rr.alpha,2)+" m²":"–")+
+    fact("Aft amplitude",rr&&rr.ok&&P.red.cons==="keep"?sgn(-rr.beta,2)+" m²":"–")+
+    fact("Max |ΔA|",fmt(maxAbs,2)+" m² · "+fmt(maxPct,1)+"%");
+  { // zones on the bar
+    let i1=0,i2=0;const mb=Math.max.apply(null,base);i1=base.findIndex(v=>v>=0.998*mb);i2=base.length-1-base.slice().reverse().findIndex(v=>v>=0.998*mb);
+    const zb=$("zonebar"),el=zb.children,pc=x=>Math.max(0,Math.min(100,x/P.n*100));
+    const set2=(e,a0,b0,on)=>{e.style.left=pc(a0)+"%";e.style.width=Math.max(0,pc(b0)-pc(a0))+"%";e.style.opacity=on?"":"0";};
+    set2(el[0],P.red.aa,P.red.ab,P.red.cons==="keep"&&isFinite(P.red.aa)&&isFinite(P.red.ab));
+    set2(el[1],i1,i2,true);
+    set2(el[2],P.red.fa,P.red.fb,isFinite(P.red.fa)&&isFinite(P.red.fb));
+    $("zmid").textContent="parallel midbody, st "+i1+" to "+i2;$("zend").textContent="FP "+P.n;
+  }
+  if(optNote&&P.red.on) msgs.unshift('<div class="msg ok">'+optNote+'</div>');
+  $("msgs").innerHTML=msgs.join("");
+
+  // table
+  let html="";
+  for(let i=0;i<=P.n;i++){
+    const inF=P.red.on&&rr&&rr.F[i]>0,inA=P.red.on&&rr&&rr.G[i]>0;
+    const pct=base[i]>1e-9?dA[i]/base[i]*100:0;
+    html+='<tr class="'+(inF?"zf":inA?"za":"")+'"><td>'+i+'</td><td>'+fmt(i*g.h,4)+'</td><td>'+fmt(i*g.h-g.ref,4)+'</td><td>'+fmt(base[i],4)+
+      '</td><td class="'+(dA[i]>1e-9?"pos":dA[i]<-1e-9?"neg":"")+'">'+(Math.abs(dA[i])<1e-9?"0":sgn(dA[i],4))+'</td><td><b>'+fmt(fin[i],4)+'</b></td><td>'+(Math.abs(pct)<1e-9?"0":sgn(pct,2))+'</td></tr>';
+  }
+  $("tbl").tBodies[0].innerHTML=html;
+  state={P,g,cv,base,fin,dA,rr,w,m0,m1};
+  draw();
+}
+
+/* ---------- charts ---------- */
+function css(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim();}
+const FONT='"SF Pro Text",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif';
+let hoverI=null;const LAY={L:40,R:12};
+function setup(cv){
+  const r=cv.parentElement.getBoundingClientRect(),w=Math.floor(r.width),h=Math.floor(r.height);
+  if(w<20||h<20) return null;
+  const dpr=window.devicePixelRatio||1;
+  cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);
+  const c=cv.getContext("2d");c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);return {c,w,h};
+}
+function draw(){
+  if(!state) return;
+  const {P,g,cv,base,fin,dA,rr}=state,n=P.n;
+  const ink=css("--ink-2"),dim=css("--ink-3"),grid=css("--grid"),acc=css("--accent"),org=css("--orange"),grn=css("--green"),surf=css("--surface"),bf=css("--band-f"),ba=css("--band-a");
+  const L=LAY.L,R=LAY.R;
+  // --- SAC
+  {
+    const S1=setup($("c1"));if(!S1)return;const {c,w,h}=S1;const T=8,B=20;
+    const yMax=Math.ceil(Math.max.apply(null,fin.concat(base))/20)*20+10;
+    const X=i=>L+(w-L-R)*i/n, Y=v=>T+(h-T-B)*(1-v/yMax);
+    c.font="11px "+FONT;c.lineWidth=1;
+    for(let v=0;v<=yMax;v+=20){c.strokeStyle=grid;c.beginPath();c.moveTo(L,Y(v)+.5);c.lineTo(w-R,Y(v)+.5);c.stroke();c.fillStyle=dim;c.textAlign="right";c.fillText(v,L-8,Y(v)+4);}
+    c.textAlign="center";c.fillStyle=dim;
+    const step=w<420?10:Math.max(1,Math.round(n/20));
+    for(let i=0;i<=n;i+=step) c.fillText(i,X(i),h-5);
+    if(P.red.on&&rr&&rr.ok){
+      c.fillStyle=bf;c.fillRect(X(Math.max(0,P.red.fa)),T,X(Math.min(n,P.red.fb))-X(Math.max(0,P.red.fa)),h-T-B);
+      if(P.red.cons==="keep"){c.fillStyle=ba;c.fillRect(X(Math.max(0,P.red.aa)),T,X(Math.min(n,P.red.ab))-X(Math.max(0,P.red.aa)),h-T-B);}
+    }
+    const line=(arr,col,wd,dash)=>{c.beginPath();c.setLineDash(dash||[]);c.strokeStyle=col;c.lineWidth=wd;c.lineJoin="round";c.lineCap="round";
+      for(let i=0;i<=n;i++){i?c.lineTo(X(i),Y(arr[i])):c.moveTo(X(i),Y(arr[i]));}c.stroke();c.setLineDash([]);};
+    line(base,dim,1.4,[4,4]);line(fin,acc,2.25);
+    cv.kx.forEach((kx,j)=>{const xi=kx/g.h;c.beginPath();c.arc(X(xi),Y(cv.ka[j]),3,0,7);c.fillStyle=surf;c.fill();c.lineWidth=1.4;c.strokeStyle=ink;c.stroke();});
+    if(hoverI!=null){
+      c.strokeStyle=ink;c.globalAlpha=.5;c.lineWidth=1;c.beginPath();c.moveTo(Math.round(X(hoverI))+.5,T);c.lineTo(Math.round(X(hoverI))+.5,h-B);c.stroke();c.globalAlpha=1;
+      c.fillStyle=acc;c.beginPath();c.arc(X(hoverI),Y(fin[hoverI]),4.5,0,7);c.fill();c.lineWidth=2;c.strokeStyle=surf;c.stroke();
+    }
+  }
+  // --- area change
+  {
+    const S2=setup($("c2"));if(!S2)return;const {c,w,h}=S2;const T=8,B=8;
+    let m=0;dA.forEach(v=>{if(Math.abs(v)>m)m=Math.abs(v);});m=Math.max(m,0.5);
+    const yM=Math.ceil(m*1.15*2)/2;
+    const X=i=>L+(w-L-R)*i/n, Y=v=>T+(h-T-B)*(0.5-v/(2*yM));
+    c.font="11px "+FONT;c.fillStyle=dim;c.strokeStyle=grid;c.lineWidth=1;
+    c.beginPath();c.moveTo(L,Math.round(Y(0))+.5);c.lineTo(w-R,Math.round(Y(0))+.5);c.stroke();
+    c.textAlign="right";c.fillText("+"+yM,L-8,T+8);c.fillText("0",L-8,Y(0)+4);c.fillText("−"+yM,L-8,h-B);
+    if(dA.every(v=>Math.abs(v)<1e-9)){c.textAlign="center";c.fillText("No redistribution",(L+w-R)/2,Y(0)-8);}
+    const bw=Math.max(2,(w-L-R)/n*0.7);
+    for(let i=0;i<=n;i++){if(Math.abs(dA[i])<1e-9)continue;
+      c.fillStyle=dA[i]>0?grn:org;
+      const y0=Y(0),y1=Y(dA[i]);c.fillRect(X(i)-bw/2,Math.min(y0,y1),bw,Math.max(1,Math.abs(y1-y0)));}
+    if(hoverI!=null){c.strokeStyle=ink;c.globalAlpha=.5;c.beginPath();c.moveTo(Math.round(X(hoverI))+.5,T);c.lineTo(Math.round(X(hoverI))+.5,h-B);c.stroke();c.globalAlpha=1;}
+  }
+}
+/* hover: the cursor marks the station and its table row */
+function hoverAt(clientX,cw){
+  if(!state){return;}
+  const r=cw.getBoundingClientRect(),n=state.P.n,L=LAY.L,R=LAY.R;
+  const f=(clientX-r.left-L)/(r.width-L-R)*n,i=Math.max(0,Math.min(n,Math.round(f)));
+  if(i===hoverI) return;
+  hoverI=i;showTip(i,r);draw();
+  const rows=$("tbl").tBodies[0].rows;Array.prototype.forEach.call(rows,(tr,k)=>tr.classList.toggle("hov",k===i));
+}
+function showTip(i,r){
+  const s=state,t=$("tip"),plot=$("plot").getBoundingClientRect(),n=s.P.n;
+  const row=(k,v)=>'<div class="row"><span>'+k+'</span><span class="num">'+v+'</span></div>';
+  t.innerHTML='<b>Station '+i+'</b>'+row("x midship",fmt(i*s.g.h-s.g.ref,2)+" m")+row("A original",fmt(s.base[i],2)+" m²")+row("ΔA",(Math.abs(s.dA[i])<1e-9?"0":sgn(s.dA[i],2))+" m²")+row("A final","<b>"+fmt(s.fin[i],2)+" m²</b>");
+  const x=r.left-plot.left+LAY.L+(r.width-LAY.L-LAY.R)*i/n,tw=t.offsetWidth;
+  t.style.left=Math.max(6,Math.min(plot.width-tw-6,x>plot.width/2?x-tw-14:x+14))+"px";
+  t.classList.add("on");
+}
+function hoverEnd(){hoverI=null;$("tip").classList.remove("on");Array.prototype.forEach.call($("tbl").tBodies[0].rows,tr=>tr.classList.remove("hov"));draw();}
+document.querySelectorAll(".cw").forEach(cw=>{
+  cw.addEventListener("pointermove",e=>hoverAt(e.clientX,cw));
+  cw.addEventListener("pointerleave",hoverEnd);
+  cw.addEventListener("pointerdown",e=>hoverAt(e.clientX,cw));
+});
+let raf=0;const redraw=()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(draw);};
+window.addEventListener("resize",redraw);
+if(window.ResizeObserver){const ro=new ResizeObserver(redraw);document.querySelectorAll(".cw").forEach(e=>ro.observe(e));}
+if(window.matchMedia) window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change",draw);
+
+/* ---------- copy / download ---------- */
+function toast(t){const e=$("toast");e.textContent=t;e.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove("on"),1800);}
+function copyText(t,msg){
+  const ok=()=>toast(msg);
+  const fb=()=>{const a=document.createElement("textarea");a.value=t;a.style.position="fixed";a.style.opacity="0";document.body.appendChild(a);a.select();
+    try{document.execCommand("copy")?ok():toast("Copy failed");}catch(e){toast("Copy failed");}a.remove();};
+  if(navigator.clipboard&&window.isSecureContext) navigator.clipboard.writeText(t).then(ok,fb); else fb();
+}
+function num(x,d){let s=x.toFixed(d);return $("dec").value===","?s.replace(".",","):s;}
+function col(arr,d){return arr.map(v=>num(v,d)).join("\n");}
+function tsv(){
+  const s=state,rows=["St\tx_transom_m\tx_midship_m\tA_original_m2\tdA_m2\tA_final_m2"];
+  for(let i=0;i<=s.P.n;i++) rows.push([i,num(i*s.g.h,4),num(i*s.g.h-s.g.ref,4),num(s.base[i],4),num(s.dA[i],4),num(s.fin[i],4)].join("\t"));
+  return rows.join("\n");
+}
+$("bfinal").onclick=()=>state&&copyText(col(state.fin,4),"Final A copied ("+state.fin.length+" rows)");
+$("bbase").onclick=()=>state&&copyText(col(state.base,4),"Original A copied ("+state.base.length+" rows)");
+$("bfull").onclick=()=>state&&copyText(tsv(),"Table copied");
+$("bcsv").onclick=()=>{if(!state)return;
+  const blob=new Blob(["﻿"+tsv().replace(/\t/g,$("dec").value===","?";":",")],{type:"text/csv"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="sectional_area_lwl_stations.csv";document.body.appendChild(a);a.click();a.remove();};
+
+/* ---------- input table ---------- */
+const DEF_AP=5.32,DEF_FP=0;
+const DEF_MID=[[0.25,31.4],[0.5,55.637],[0.75,76.9422],[1,95.61],[1.5,124.98],[2,150.62],[2.5,171.4084],[3,182.87],[4,187.95],[5,187.95],[6,187.95],[7,170.457],[7.5,152.94],[8,127.092],[8.5,94.515],[9,57.795],[9.25,40.657],[9.5,25.07],[9.75,11.579]];
+let tmsgs=[];
+const tb=()=>$("ptsTbl").tBodies[0];
+const ndivNow=()=>Math.round(parseFloat($("ndiv").value))||10;
+const ICO_LOCK='<svg class="ico" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><rect x="3.2" y="7" width="9.6" height="6.6" rx="1.6"/><path d="M5.4 7V5.2a2.6 2.6 0 0 1 5.2 0V7"/></svg>';
+const ICO_DEL='<svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7.2"/><path d="M6.8 10h6.4"/></svg>';
+function makeRow(kind,st,a){
+  const tr=document.createElement("tr");tr.dataset.kind=kind;
+  const fixed=kind!=="mid";
+  tr.innerHTML='<td class="n"></td><td><input type="text" class="cs'+(fixed?" fix":"")+'" '+(fixed?'readonly tabindex="-1"':'inputmode="decimal" autocomplete="off" placeholder="e.g. 0.25"')+'></td><td><input type="text" class="ca" inputmode="decimal" autocomplete="off" placeholder="m²"></td><td class="act">'+(fixed?'<span title="Fixed end">'+ICO_LOCK+'</span>':'<button type="button" class="del" title="Delete row" aria-label="Delete row">'+ICO_DEL+'</button>')+'</td>';
+  tr.querySelector(".cs").value=kind==="ap"?"AP (0)":kind==="fp"?"FP ("+ndivNow()+")":(st==null?"":st);
+  tr.querySelector(".ca").value=a==null?"":a;
+  return tr;
+}
+function numberRows(){Array.prototype.forEach.call(tb().rows,(r,i)=>{r.cells[0].textContent=i+1;const nm=r.dataset.kind==="ap"?"AP":r.dataset.kind==="fp"?"FP":"row "+(i+1);r.querySelector(".cs").setAttribute("aria-label","LPP station, "+nm);r.querySelector(".ca").setAttribute("aria-label","Area (m²), "+nm);});}
+function loadRows(ap,mids,fp){
+  const t=tb();t.innerHTML="";
+  t.appendChild(makeRow("ap",null,ap));
+  mids.forEach(m=>t.appendChild(makeRow("mid",m[0],m[1])));
+  t.appendChild(makeRow("fp",null,fp));
+  numberRows();
+}
+function endRow(k){return tb().querySelector('tr[data-kind="'+k+'"]');}
+function midRows(){return Array.prototype.filter.call(tb().rows,r=>r.dataset.kind==="mid");}
+function addMid(st,a,focus){
+  const tr=makeRow("mid",st,a);tb().insertBefore(tr,endRow("fp"));numberRows();
+  if(focus){tr.querySelector(".cs").focus();tr.scrollIntoView({block:"nearest"});}return tr;
+}
+function tableText(){
+  tmsgs=[];const out=[],seen={},nd=ndivNow();
+  Array.prototype.forEach.call(tb().rows,r=>{
+    r.classList.remove("badrow");
+    const k=r.dataset.kind,a=r.querySelector(".ca").value.trim().replace(",",".");
+    if(k==="fp") r.querySelector(".cs").value="FP ("+nd+")";
+    if(k!=="mid"){
+      if(a===""||isNaN(+a)){r.classList.add("badrow");tmsgs.push("Area at "+k.toUpperCase()+" is missing (must be a number).");}
+      else out.push(k.toUpperCase()+" "+a);
+      return;
+    }
+    const st=r.querySelector(".cs").value.trim().replace(",",".");
+    if(st===""&&a==="") return;
+    const sv=+st;let msg="";
+    if(st===""||a===""||isNaN(sv)||isNaN(+a)) msg="station and area must both be numbers.";
+    else if(sv<=0||sv>=nd) msg="station "+st+" is out of range. AP (0) and FP ("+nd+") are fixed; enter values strictly between them.";
+    else if(seen[sv]) msg="station "+st+" is already used in row "+seen[sv]+".";
+    if(msg){r.classList.add("badrow");tmsgs.push("Row "+r.rowIndex+": "+msg);}
+    else{seen[sv]=r.rowIndex;out.push(st+" "+a);}
+  });
+  return out.join("\n");
+}
+function sanitize(el){
+  const v=el.value,c=v.replace(/[^0-9.,]/g,"");
+  if(v!==c){const p=el.selectionStart-(v.length-c.length);el.value=c;try{el.setSelectionRange(p,p);}catch(e){}}
+}
+function pasteInto(e){
+  const t=(e.clipboardData||window.clipboardData).getData("text");
+  const rows=t.trim().split(/\r?\n/).map(l=>l.split(/\t|;/).map(x=>x.trim()).filter(x=>x!==""));
+  const two=rows.filter(c=>c.length>=2);
+  const nd=ndivNow();
+  const isNum=x=>/^[0-9]*[.,]?[0-9]+$/.test(x);
+  if(two.length>=2){ // full table: replace all intermediate rows
+    e.preventDefault();
+    const mids=[];let ap=null,fp=null;
+    two.forEach(c=>{
+      const lab=c[0].toUpperCase(),val=c[c.length-1].replace(",",".");
+      const sv=isNum(c[0])?parseFloat(c[0].replace(",",".")):NaN;
+      if(lab==="AP"||sv===0) ap=val;
+      else if(lab==="FP"||sv===nd) fp=val;
+      else if(isFinite(sv)) mids.push([c[0].replace(",","."),val]);
+    });
+    const oldAp=endRow("ap").querySelector(".ca").value,oldFp=endRow("fp").querySelector(".ca").value;
+    loadRows(ap!==null?ap:oldAp,mids,fp!==null?fp:oldFp);
+    run();return;
+  }
+  if(!/[\n\t]/.test(t.trim())) return; // plain single-value paste
+  e.preventDefault();
+  const tr=e.target.closest("tr"),col=e.target.classList.contains("ca")?"ca":"cs";
+  const c=rows[0]||[];
+  if(c.length>=2&&tr.dataset.kind==="mid"){tr.querySelector(".cs").value=c[0].replace(",",".");tr.querySelector(".ca").value=c[1].replace(",",".");}
+  else if(c.length>=1){const el=tr.querySelector("."+col);if(!el.readOnly)el.value=c[c.length-1].replace(",",".");}
+  run();
+}
+$("ptsTbl").addEventListener("input",e=>{optNote="";if(e.target.tagName==="INPUT"&&!e.target.readOnly)sanitize(e.target);run();});
+$("ptsTbl").addEventListener("paste",pasteInto);
+$("ptsTbl").addEventListener("keydown",e=>{
+  if(e.key!=="Enter"||e.target.tagName!=="INPUT") return;
+  e.preventDefault();
+  const tr=e.target.closest("tr"),isA=e.target.classList.contains("ca");
+  let nx=tr.nextElementSibling;
+  if(nx&&nx.dataset.kind==="fp"&&isA&&tr.dataset.kind==="mid"&&tr.querySelector(".cs").value&&tr.querySelector(".ca").value){
+    nx=addMid("","",false);
+  }
+  if(nx){const el=nx.querySelector(nx.dataset.kind!=="mid"||isA?".ca":".cs");el.focus();el.select();}
+});
+$("ptsTbl").addEventListener("click",e=>{
+  const d=e.target.closest(".del");if(d){d.closest("tr").remove();numberRows();run();}
+});
+$("addrow").onclick=()=>{addMid("","",true);};
+$("resetrows").onclick=()=>{loadRows(DEF_AP,DEF_MID,DEF_FP);run();};
+$("sortrows").onclick=()=>{
+  const rows=midRows().map(r=>r);
+  rows.sort((p,q)=>{const x=parseFloat(p.querySelector(".cs").value.replace(",",".")),y=parseFloat(q.querySelector(".cs").value.replace(",","."));
+    return (isNaN(x)?1e9:x)-(isNaN(y)?1e9:y);});
+  const fp=endRow("fp");rows.forEach(r=>tb().insertBefore(r,fp));numberRows();run();
+};
+loadRows(DEF_AP,DEF_MID,DEF_FP);
+
+/* ---------- automatic optimization ---------- */
+function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function nelder(f,x0,iter){
+  const n=x0.length,S=[x0.slice()];
+  for(let i=0;i<n;i++){const x=x0.slice();x[i]+=(Math.abs(x[i])>1?0.06*Math.abs(x[i]):0.05);S.push(x);}
+  let F=S.map(f);
+  for(let k=0;k<iter;k++){
+    const idx=F.map((v,i)=>i).sort((a,b)=>F[a]-F[b]);S.splice(0,S.length,...idx.map(i=>S[i]));F=idx.map(i=>F[i]);
+    const c=new Array(n).fill(0);for(let i=0;i<n;i++)for(let j=0;j<n;j++)c[j]+=S[i][j]/n;
+    const pt=(t)=>c.map((v,j)=>v+t*(S[n][j]-v));
+    const xr=pt(-1),fr=f(xr);
+    if(fr<F[0]){const xe=pt(-2),fe=f(xe);if(fe<fr){S[n]=xe;F[n]=fe;}else{S[n]=xr;F[n]=fr;}}
+    else if(fr<F[n-1]){S[n]=xr;F[n]=fr;}
+    else{const xc=pt(fr<F[n]?-0.5:0.5),fc=f(xc);
+      if(fc<Math.min(fr,F[n])){S[n]=xc;F[n]=fc;}
+      else for(let i=1;i<=n;i++){S[i]=S[i].map((v,j)=>S[0][j]+0.5*(v-S[0][j]));F[i]=f(S[i]);}}
+  }
+  let b=0;for(let i=1;i<=n;i++)if(F[i]<F[b])b=i;return {x:S[b],f:F[b]};
+}
+function optimize(P,base,w,g,R,crit){
+  const N=P.n,amax=Math.max.apply(null,base),floor=0.1*amax;
+  let im=base.indexOf(amax),i1=im,i2=im;
+  base.forEach((v,i)=>{if(v>=0.998*amax){if(i<i1)i1=i;if(i>i2)i2=i;}});
+  const keep=R.cons==="keep";
+  const names=keep?["aa","ab","ap","fa","fb","fp"]:["fa","fb","fp"];
+  const lo={aa:0,ab:Math.min(0.15*N,i1-1),ap:0.25,fa:i2,fb:N-1,fp:0.25};
+  const hi={aa:0.2*N,ab:i1,ap:0.75,fa:N-3,fb:N+0.25*N,fp:0.75};
+  const L=names.map(k=>lo[k]),H=names.map(k=>hi[k]);
+  const metric=x=>{
+    const o=Object.assign({},R,{mode:"target"});names.forEach((k,j)=>o[k]=x[j]);
+    const rr=redistribute(base,w,P,g,o);
+    if(!rr.ok) return {J:1e7};
+    const dA=rr.dA,fin=base.map((a,i)=>a+dA[i]);
+    let pmax=0,ps=0;
+    for(let i=0;i<=N;i++){const p=Math.abs(dA[i])/Math.max(base[i],floor)*100;if(p>pmax)pmax=p;ps+=p*p;}
+    const prms=Math.sqrt(ps/(N+1));
+    let d2=0;for(let i=1;i<N;i++){const t=dA[i-1]-2*dA[i]+dA[i+1];d2+=t*t;}
+    const f=500*Math.sqrt(d2/(N-1))/amax;
+    let J=crit==="smooth"?f+0.05*pmax:crit==="bal"?pmax+0.5*prms+f:pmax+0.5*prms+0.05*f;
+    let pen=0;
+    if(Math.min.apply(null,fin)<-1e-9) pen+=1e4;
+    if(Math.max.apply(null,fin)>amax*1.003) pen+=1e3*(Math.max.apply(null,fin)/amax-1.003)*100+500;
+    const k=fin.indexOf(Math.max.apply(null,fin));
+    for(let i=k;i<N;i++) if(fin[i+1]>fin[i]+1e-9){pen+=800;break;}
+    for(let i=0;i<k;i++) if(fin[i+1]<fin[i]-1e-9){pen+=800;break;}
+    if(R.lim>0&&pmax>R.lim) pen+=50*(pmax-R.lim);
+    const get=n=>x[names.indexOf(n)];
+    if(keep){if(get("ab")-get("aa")<3||get("ab")>get("fa")-1) pen+=1e5;}
+    if(get("fb")-get("fa")<3) pen+=1e5;
+    return {J:J+pen,pmax,prms,f,alpha:rr.alpha,beta:rr.beta,pen};
+  };
+  const q=x=>x.map(v=>Math.round(v*100)/100);
+  const cost=x=>{for(let j=0;j<x.length;j++) if(x[j]<L[j]||x[j]>H[j]) return 1e9;return metric(q(x)).J;};
+  const rnd=mulberry(12345),pool=[];
+  for(let t=0;t<2500;t++){const x=L.map((l,j)=>l+(H[j]-l)*rnd());pool.push([cost(x),x]);}
+  pool.sort((a,b)=>a[0]-b[0]);
+  let best=null;
+  for(let t=0;t<8;t++){const r=nelder(cost,pool[t][1],350);if(!best||r.f<best.f)best=r;}
+  const bx=q(best.x),m=metric(bx),par={};names.forEach((k,j)=>par[k]=bx[j]);
+  return {par,names,m,i1,i2};
+}
+$("optbtn").onclick=()=>{
+  const P=read();
+  if(!isFinite(P.red.tlcb)){toast("Enter a target LCB first");return;}
+  if(!$("redon").checked){$("redon").checked=true;}
+  $("rmode").value="target";toggles();
+  const cv=convert(P);if(cv.err){toast("Body plan data is not valid yet");return;}
+  const g=geometry(P),w=weights(P,g);
+  const R=Object.assign({},P.red,{mode:"target"});
+  const auto=$("limauto").checked;if(auto)R.lim=0;
+  const o=optimize(P,cv.A,w,g,R,$("ocrit").value);
+  prevRed={};["aa","ab","ap","fa","fb","fp","lim"].forEach(k=>prevRed[k]=$(k).value);
+  o.names.forEach(k=>{$(k).value=(Math.round(o.par[k]*100)/100).toString();});
+  if(auto)$("lim").value=(Math.ceil(o.m.pmax*2)/2).toString();
+  $("optundo").disabled=false;
+  const crit={change:"smallest change",bal:"balanced",smooth:"smoothest"}[$("ocrit").value];
+  optNote="Optimization ("+crit+"): max ΔA "+fmt(o.m.pmax,2)+"% (RMS "+fmt(o.m.prms,2)+"%), ΔA roughness "+fmt(o.m.f,2)+". Parallel midbody kept at stations "+o.i1+" to "+o.i2+"."+(auto?" Max ΔA limit set automatically to "+$("lim").value+"%.":"");
+  if(o.m.pen>0) optNote+=" No setting satisfies every constraint for this target; this is the closest found.";
+  run();
+};
+$("optundo").onclick=()=>{
+  if(!prevRed) return;
+  Object.keys(prevRed).forEach(k=>$(k).value=prevRed[k]);
+  prevRed=null;optNote="";$("optundo").disabled=true;run();
+};
+
+/* ---------- events ---------- */
+function buildSegs(){
+  document.querySelectorAll(".seg[data-for]").forEach(sg=>{
+    const sel=$(sg.dataset.for);if(!sel||sg.dataset.built)return;sg.dataset.built="1";
+    const opts=Array.prototype.slice.call(sel.options);
+    sg.setAttribute("role","radiogroup");sg.style.setProperty("--n",opts.length);
+    const th=document.createElement("span");th.className="seg-thumb";sg.appendChild(th);
+    opts.forEach((o,k)=>{
+      const b=document.createElement("button");b.type="button";b.setAttribute("role","radio");b.textContent=o.dataset.short||o.textContent;b.dataset.v=o.value;
+      b.addEventListener("click",()=>{if(sel.value===o.value)return;sel.value=o.value;sel.dispatchEvent(new Event("change",{bubbles:true}));b.focus();});
+      b.addEventListener("keydown",e=>{
+        const d=e.key==="ArrowRight"||e.key==="ArrowDown"?1:e.key==="ArrowLeft"||e.key==="ArrowUp"?-1:0;if(!d)return;e.preventDefault();
+        const t=sg.querySelectorAll("button")[(k+d+opts.length)%opts.length];t.click();t.focus();});
+      sg.appendChild(b);
+    });
+    if(!sg.classList.contains("sm")){const cap=document.createElement("div");cap.className="segcap";sg.after(cap);}
+  });
+}
+function syncSegs(){
+  document.querySelectorAll(".seg[data-for]").forEach(sg=>{
+    const sel=$(sg.dataset.for);if(!sel)return;
+    const bs=sg.querySelectorAll("button");
+    bs.forEach((b,k)=>{const on=b.dataset.v===sel.value;b.setAttribute("aria-checked",on);b.tabIndex=on?0:-1;if(on)sg.style.setProperty("--i",k);});
+    const cap=sg.nextElementSibling;if(cap&&cap.classList.contains("segcap"))cap.textContent=sel.options[sel.selectedIndex].textContent;
+  });
+}
+function toggles(){
+  $("redbody").classList.toggle("disabled",!$("redon").checked);
+  const man=$("rmode").value==="manual";
+  $("gtarget").style.display=man?"none":"";$("gman").style.display=man?"":"none";
+  $("aftrow").style.display=$("rcons").value==="keep"?"":"none";
+  $("redbody").inert=!$("redon").checked;
+  syncSegs();
+}
+document.querySelectorAll(".wrap input[type=number], .wrap input[type=checkbox], .wrap select").forEach(e=>{
+  e.addEventListener("input",()=>{optNote="";toggles();run();});e.addEventListener("change",()=>{optNote="";toggles();run();});
+});
+buildSegs();toggles();run();
+window.__calc={optimize,convert,weights,metrics,redistribute,geometry,read,run,getState:()=>state};
+})();
+
+</script>
+</body>
+</html>
